@@ -1,0 +1,22 @@
+FROM node:24-bookworm-slim AS base
+WORKDIR /workspace
+RUN corepack enable && corepack prepare pnpm@9.3.0 --activate
+
+FROM base AS build
+RUN apt-get update && apt-get install -y --no-install-recommends git python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY package.json pnpm-lock.yaml /workspace/
+RUN pnpm install --frozen-lockfile --prefer-frozen-lockfile
+COPY . .
+RUN pnpm build
+COPY prisma /workspace/dist/apps/api/prisma
+WORKDIR /workspace/dist/apps/api
+RUN pnpm install --frozen-lockfile --prefer-frozen-lockfile --prod
+RUN pnpm prisma generate
+
+FROM node:24-bookworm-slim AS final
+WORKDIR /workspace/api
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN corepack enable && corepack prepare pnpm@9.3.0 --activate
+COPY --from=build /workspace/dist/apps /workspace
+EXPOSE 3000
+CMD ["pnpm", "start"]
